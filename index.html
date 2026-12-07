@@ -1003,8 +1003,12 @@ function toast(t){ const r=document.getElementById('toast'); r.replaceChildren(h
 /* ===== הפעלה ===== */
 function signIn(){
   const p=new firebase.auth.GoogleAuthProvider();
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  (standalone ? firebase.auth().signInWithRedirect(p) : firebase.auth().signInWithPopup(p)).catch(e=>toast('הכניסה לא הצליחה. נסו שוב.'));
+  // חלון קופץ עובד הכי טוב באייפון (גם מהמסך הבית). אם נחסם, עוברים להפניה.
+  firebase.auth().signInWithPopup(p).catch(e=>{
+    if (e && /popup-blocked|operation-not-supported/.test(e.code||'')) return firebase.auth().signInWithRedirect(p);
+    if (e && /popup-closed|cancelled-popup/.test(e.code||'')) return;
+    console.warn(e); toast('הכניסה לא הצליחה. נסו שוב.');
+  });
 }
 function startFirebase(){
   firebase.initializeApp(FIREBASE_CONFIG);
