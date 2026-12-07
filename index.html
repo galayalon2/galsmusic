@@ -911,7 +911,7 @@ const SHEETS = {
     const dr=s.draft;
     const pick=h('input',{type:'file',accept:'.json,application/json',style:'display:none'});
     pick.addEventListener('change',()=>{ const f=pick.files[0]; if(!f) return; const r=new FileReader();
-      r.onload=()=>{ try{ const j=JSON.parse(r.result); dr.data={expenses:j.expenses||[], incomes:j.incomes||[], taxes:j.taxes||[], gen:j.gen||{}, summaries:j.summaries||{}}; dr.err=null; }catch(e){ dr.err='הקובץ לא נקרא. ודאי שזה הקובץ ששלחתי.'; } renderSheet(); };
+      r.onload=()=>{ try{ const j=JSON.parse(r.result); dr.data={expenses:j.expenses||[], incomes:j.incomes||[], taxes:j.taxes||[], gen:j.gen||{}, summaries:j.summaries||{}, remove:j.remove||null, summariesForce:!!j.summariesForce}; dr.err=null; }catch(e){ dr.err='הקובץ לא נקרא. ודאי שזה הקובץ ששלחתי.'; } renderSheet(); };
       r.readAsText(f); });
     const d=dr.data;
     return [sheetHead('ייבוא מקובץ'), pick,
@@ -921,7 +921,8 @@ const SHEETS = {
       d?[h('div',{class:'card',style:'margin-top:14px'},
           h('div',{class:'vatbox'},h('span',null,`${d.incomes.length} הכנסות`),money(sum(d.incomes))),
           h('div',{class:'vatbox'},h('span',null,`${d.expenses.length} הוצאות`),money(sum(d.expenses))),
-          d.taxes.length?h('div',{class:'vatbox'},h('span',null,`${d.taxes.length} תשלומי מס`),money(sum(d.taxes))):null),
+          d.taxes.length?h('div',{class:'vatbox'},h('span',null,`${d.taxes.length} תשלומי מס`),money(sum(d.taxes))):null,
+          d.remove&&d.remove.expensesFromImport?h('div',{class:'sub',style:'margin-top:8px'},`ימחקו ${Object.values(D.expenses).filter(e=>e.source==='import').length} הוצאות שיובאו קודם`):null),
         h('button',{class:'save',onclick:()=>{ importData(d); closeSheet(); toast('הייבוא הסתיים 🎉'); }},'ייבוא')]:null];
   },
   applepay(){
@@ -993,7 +994,8 @@ function importData(d){
     const rec={amount:+e.amount, name:e.name||'', cat:CAT[e.cat]?e.cat:'other', date, cycle, merchant:e.merchant||'', pay:e.pay||'card', note:e.note||'', status:'confirmed', source:'import', recurringId:null, vat:0, createdAt:now+i};
     DB.set('expenses','imp-'+hashId([rec.amount,rec.name,rec.cat,date,cycle,rec.merchant,rec.note]), rec); });
   Object.entries(d.gen||{}).forEach(([k,v])=>{ if(!D.gen[k]) DB.set('gen',k,v); });
-  Object.entries(d.summaries||{}).forEach(([k,v])=>{ if(!D.summaries[k]) DB.set('summaries',k,v); });
+  if (d.remove && d.remove.expensesFromImport) Object.entries(D.expenses).forEach(([id,e])=>{ if(e.source==='import') DB.del('expenses',id); });
+  Object.entries(d.summaries||{}).forEach(([k,v])=>{ if(!D.summaries[k] || d.summariesForce) DB.set('summaries',k,v); });
   d.taxes.forEach((x,i)=>{ const rec={kind:TAXK[x.kind]?x.kind:'other', amount:+x.amount, date:x.date, note:x.note||'', createdAt:now+i};
     DB.set('taxes','imp-'+hashId([rec.kind,rec.amount,rec.date,rec.note]), rec); });
 }
