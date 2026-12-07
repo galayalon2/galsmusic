@@ -1,14 +1,14 @@
 rules_version = '2';
 // כללי האבטחה של Gal'smusic.
 // לפני שמדביקים ב-Firebase Console מחליפים:
-//   OWNER_EMAIL   -> כתובת ה-Google של גל
+//   OWNER_EMAIL / OWNER_EMAIL_NO_DOTS -> כתובת ה-Google של גל, עם ובלי נקודה
 //   INBOX_SECRET  -> המפתח הסודי של אוטומציית Apple Pay (לא נשמר במאגר!)
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'OWNER_EMAIL';
+        && request.auth.token.email.lower() in ['OWNER_EMAIL', 'OWNER_EMAIL_NO_DOTS'];
     }
 
     // תיבת Apple Pay: מבחוץ מותר רק ליצור, רק עם המפתח ורק עם השדות האלה
