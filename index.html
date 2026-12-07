@@ -596,12 +596,12 @@ function incRow(x){
   const k=INCK[x.kind]||INCK.other, pay=INC_PAY.find(p=>p.id===x.pay);
   return h('button',{class:'li',onclick:()=>openInc(x.id)}, icon(k.e,k.c),
     h('div',{class:'sp',style:'min-width:0'}, h('div',{class:'tt'}, x.name||k.n),
-      h('div',{class:'ss'}, x.date?h('span',{class:'num'},fmtDate(x.date)):null, h('span',null, x.name?k.n:''), pay?h('span',{class:'tag'},pay.n):null, x.receipt?h('span',{class:'tag mint'},'קבלה '+x.receipt):null)),
+      h('div',{class:'ss'}, x.date?h('span',{class:'num'},fmtDate(x.date)):null, h('span',null, x.name?k.n:''), pay?h('span',{class:'tag'},pay.n):null, x.receipt?h('span',{class:'tag mint'},'קבלה '+x.receipt):null, x.noCeiling?h('span',{class:'tag peach'},'לא נספר בתקרה'):null)),
     h('span',{class:'amt'}, money(x.amount)));
 }
 function ceilingCard(y){
   const st=settings(); if (st.vatMode!=='exempt') return null;
-  const tot=sum(incomesYear(y)), pct=Math.min(100,tot/st.ceiling*100), left=st.ceiling-tot;
+  const tot=sum(incomesYear(y).filter(x=>!x.noCeiling)), pct=Math.min(100,tot/st.ceiling*100), left=st.ceiling-tot;
   return h('div',{class:'card'},
     h('div',{class:'row'}, h('span',{class:'sp muted'},`תקרת עוסקת פטורה ${y}`), h('b',null,money(st.ceiling))),
     h('div',{class:'bar'+(pct>=85?' over':'')}, h('i',{style:`width:${pct}%;background:${pct>=85?'var(--warn)':'var(--purple2)'}`})),
@@ -911,7 +911,7 @@ const SHEETS = {
     const dr=s.draft;
     const pick=h('input',{type:'file',accept:'.json,application/json',style:'display:none'});
     pick.addEventListener('change',()=>{ const f=pick.files[0]; if(!f) return; const r=new FileReader();
-      r.onload=()=>{ try{ const j=JSON.parse(r.result); dr.data={expenses:j.expenses||[], incomes:j.incomes||[], taxes:j.taxes||[]}; dr.err=null; }catch(e){ dr.err='הקובץ לא נקרא. ודאי שזה הקובץ ששלחתי.'; } renderSheet(); };
+      r.onload=()=>{ try{ const j=JSON.parse(r.result); dr.data={expenses:j.expenses||[], incomes:j.incomes||[], taxes:j.taxes||[], gen:j.gen||{}, summaries:j.summaries||{}}; dr.err=null; }catch(e){ dr.err='הקובץ לא נקרא. ודאי שזה הקובץ ששלחתי.'; } renderSheet(); };
       r.readAsText(f); });
     const d=dr.data;
     return [sheetHead('ייבוא מקובץ'), pick,
@@ -987,11 +987,13 @@ function hashId(o){ const t=JSON.stringify(o); let h1=5381; for(let i=0;i<t.leng
 function importData(d){
   const now=Date.now();
   d.incomes.forEach((x,i)=>{ const date=x.date||''; const month=x.month||(date?monthOf(date):curIncMonth());
-    const rec={amount:+x.amount, kind:INCK[x.kind]?x.kind:'other', name:x.name||'', date, month, pay:x.pay||'transfer', receipt:x.receipt?String(x.receipt):'', note:x.note||'', vat:0, source:'import', createdAt:now+i};
+    const rec={amount:+x.amount, kind:INCK[x.kind]?x.kind:'other', name:x.name||'', date, month, pay:x.pay||'transfer', receipt:x.receipt?String(x.receipt):'', note:x.note||'', vat:0, noCeiling:!!x.noCeiling, source:'import', createdAt:now+i};
     DB.set('incomes','imp-'+hashId([rec.amount,rec.kind,rec.name,date,month,rec.note]), rec); });
   d.expenses.forEach((e,i)=>{ const date=e.date||''; const cycle=e.cycle||(date?expCycleOf(date):curExpCycle());
     const rec={amount:+e.amount, name:e.name||'', cat:CAT[e.cat]?e.cat:'other', date, cycle, merchant:e.merchant||'', pay:e.pay||'card', note:e.note||'', status:'confirmed', source:'import', recurringId:null, vat:0, createdAt:now+i};
     DB.set('expenses','imp-'+hashId([rec.amount,rec.name,rec.cat,date,cycle,rec.merchant,rec.note]), rec); });
+  Object.entries(d.gen||{}).forEach(([k,v])=>{ if(!D.gen[k]) DB.set('gen',k,v); });
+  Object.entries(d.summaries||{}).forEach(([k,v])=>{ if(!D.summaries[k]) DB.set('summaries',k,v); });
   d.taxes.forEach((x,i)=>{ const rec={kind:TAXK[x.kind]?x.kind:'other', amount:+x.amount, date:x.date, note:x.note||'', createdAt:now+i};
     DB.set('taxes','imp-'+hashId([rec.kind,rec.amount,rec.date,rec.note]), rec); });
 }
