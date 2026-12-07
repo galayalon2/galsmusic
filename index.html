@@ -182,7 +182,14 @@ const VERSION = '1.0.0';
 /* ===== הגדרות Firebase =====
    מדביקים כאן את ההגדרות מ-Firebase Console (לא סודי, מותר במאגר ציבורי).
    כל עוד זה null, האפליקציה עובדת במצב הדגמה ושומרת רק במכשיר. */
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCbT9P75KF-4c_HA_CkEWlGa3JMCe3Bhh8",
+  authDomain: "galsmusic.firebaseapp.com",
+  projectId: "galsmusic",
+  storageBucket: "galsmusic.firebasestorage.app",
+  messagingSenderId: "212573648131",
+  appId: "1:212573648131:web:21cf5d33dfdaaeae38a536"
+};
 
 /* ===== נתונים קבועים ===== */
 const PAL = {blue:['--blue','--blueS'],mint:['--mint','--mintS'],peach:['--peach','--peachS'],pink:['--pink','--pinkS'],yellow:['--yellow','--yellowS'],lav:['--lav','--lavS'],gray:['--gray','--grayS']};
@@ -281,7 +288,7 @@ const vatOf = (gross) => { const r=settings().vatRate; return Math.round(gross*r
 /* ===== שכבת נתונים ===== */
 const COLLS = ['expenses','incomes','recurring','budgets','gen','savings','snaps','taxes','summaries','meta'];
 const D = {}; COLLS.forEach(c=>D[c]={});
-let MODE = FIREBASE_CONFIG ? 'firebase' : 'demo';
+let MODE = FIREBASE_CONFIG && !/[?&]demo/.test(location.search) ? 'firebase' : 'demo'; // ?demo = מצב הדגמה
 let fs = null, pending = 0;
 function clean(o){ const r={}; for (const k in o) if (o[k]!==undefined) r[k]=o[k]; return r; }
 function saveLocal(){ try{ localStorage.setItem('gm-demo', JSON.stringify(D)); }catch(e){} }
