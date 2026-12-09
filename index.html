@@ -909,7 +909,7 @@ const SHEETS = {
   },
   import(s){
     const dr=s.draft;
-    const pick=h('input',{type:'file',accept:'.json,application/json',style:'display:none'});
+    const pick=h('input',{type:'file',style:'display:none'});
     pick.addEventListener('change',()=>{ const f=pick.files[0]; if(!f) return; const r=new FileReader();
       r.onload=()=>{ try{ const j=JSON.parse(r.result); dr.data={expenses:j.expenses||[], incomes:j.incomes||[], taxes:j.taxes||[], gen:j.gen||{}, summaries:j.summaries||{}, remove:j.remove||null, summariesForce:!!j.summariesForce}; dr.err=null; }catch(e){ dr.err='הקובץ לא נקרא. ודאי שזה הקובץ ששלחתי.'; } renderSheet(); };
       r.readAsText(f); });
