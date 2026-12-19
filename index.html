@@ -513,6 +513,9 @@ function cols(vals, curIdx, cls){
 /* ----- הכנסות ----- */
 const incomesIn = mk => Object.entries(D.incomes).map(([id,x])=>Object.assign({id},x)).filter(x=>x.month===mk);
 const incomesYear = y => Object.entries(D.incomes).map(([id,x])=>Object.assign({id},x)).filter(x=>x.month&&x.month.startsWith(y+'-'));
+const needsReceipt = x => x.pay!=='card' && !x.receiptDone && !x.receipt && x.source!=='import' && !x.noCeiling;
+const missingReceipts = () => Object.entries(D.incomes).map(([id,x])=>Object.assign({id},x)).filter(needsReceipt).sort((a,b)=>(a.date||a.month).localeCompare(b.date||b.month));
+function markReceipt(id, no){ const x=D.incomes[id]; if(!x) return; DB.set('incomes',id,Object.assign({},x,{receiptDone:true, receipt:no||x.receipt||''})); }
 function incView(){
   return [pills('inc',[['month','החודש'],['sum','סיכום חודש'],['ana','ניתוח']]), ({month:incMonth, sum:reconView, ana:incAna})[S.sub.inc]()];
 }
@@ -596,7 +599,7 @@ function incRow(x){
   const k=INCK[x.kind]||INCK.other, pay=INC_PAY.find(p=>p.id===x.pay);
   return h('button',{class:'li',onclick:()=>openInc(x.id)}, icon(k.e,k.c),
     h('div',{class:'sp',style:'min-width:0'}, h('div',{class:'tt'}, x.name||k.n),
-      h('div',{class:'ss'}, x.date?h('span',{class:'num'},fmtDate(x.date)):null, h('span',null, x.name?k.n:''), pay?h('span',{class:'tag'},pay.n):null, x.receipt?h('span',{class:'tag mint'},'קבלה '+x.receipt):null, x.noCeiling?h('span',{class:'tag peach'},'לא נספר בתקרה'):null)),
+      h('div',{class:'ss'}, x.date?h('span',{class:'num'},fmtDate(x.date)):null, h('span',null, x.name?k.n:''), pay?h('span',{class:'tag'},pay.n):null, needsReceipt(x)?h('span',{class:'tag peach'},'חסרה קבלה'):(x.receipt||x.receiptDone)&&x.pay!=='card'?h('span',{class:'tag mint'},x.receipt?'קבלה '+x.receipt:'קבלה ✓'):null, x.noCeiling?h('span',{class:'tag peach'},'לא נספר בתקרה'):null)),
     h('span',{class:'amt'}, money(x.amount)));
 }
 function ceilingCard(y){
@@ -618,6 +621,9 @@ function incMonth(){
   ];
   const pr=pendingRecon();
   if (pr) out.push(h('button',{class:'card',style:'background:var(--peach);width:100%;text-align:start',onclick:()=>{S.sub.inc='sum';S.sumCycle=pr;renderMain();}}, h('div',{class:'h2'},`הסיכום של ${mShort(pr)} מחכה לך`)));
+  const mr=missingReceipts();
+  if (mr.length) out.push(h('button',{class:'card',style:'background:var(--peach);width:100%;text-align:start',onclick:()=>openSheet({type:'receipts'})},
+    h('div',{class:'h2'}, mr.length===1?'תשלום אחד מחכה לקבלה 🧾':`${mr.length} תשלומים מחכים לקבלה 🧾`), h('div',{class:'sub'},'לוחצים כאן ומסמנים כשהקבלה יצאה')));
   const card = list.filter(x=>x.pay==='card');
   if (card.length) out.push(h('div',{class:'note',style:'margin:-4px 0 14px'},'💳 ', money(sum(card)),' מהסליקה ייכנסו לבנק ב-10 לחודש'));
   out.push(list.length ? h('div',{class:'list'}, list.map(incRow)) : h('div',{class:'empty'},'עוד אין הכנסות בחודש הזה'));
@@ -821,9 +827,12 @@ const SHEETS = {
       textInput(dr,'name', dr.kind==='show'?'למשל: חתונה בחיפה':dr.kind==='other'?'למשל: הקלטה באולפן':'שם התלמיד/ה','dl-cl'),
       h('div',{class:'lab'},'מתי?'), dateInput(dr),
       h('div',{class:'lab'},'איך שילמו?'), h('div',{class:'chips'}, INC_PAY.map(p=>h('button',{class:'chip'+(dr.pay===p.id?' on':''),onclick:()=>{dr.pay=p.id;renderSheet();}}, p.e,' ',p.n))),
-      dr.pay==='card'?h('div',{class:'sub',style:'margin-top:6px'},'כסף מסליקה נכנס לבנק ב-10 לחודש'):null,
-      h('button',{class:'fold',onclick:()=>{dr._more=!dr._more;renderSheet();}}, h('span',null,'מספר קבלה והערה'), h('span',null,dr._more?'⌃':'⌄')),
-      dr._more?[h('div',{class:'lab'},'מספר קבלה'), textInput(dr,'receipt','למשל: 1042'), h('div',{class:'lab'},'הערה'), textInput(dr,'note','')]:null,
+      dr.pay==='card'?h('div',{class:'sub',style:'margin-top:6px'},'כסף מסליקה נכנס לבנק ב-10 לחודש. הקבלה יוצאת לבד.'):[
+        h('div',{class:'lab'},'יצאה קבלה?'),
+        h('div',{class:'seg'}, h('button',{class:dr.receiptDone?'on':'',onclick:()=>{dr.receiptDone=true;renderSheet();}},'כן, יצאה ✓'), h('button',{class:!dr.receiptDone?'on':'',onclick:()=>{dr.receiptDone=false;renderSheet();}},'עדיין לא')),
+        dr.receiptDone?[h('div',{class:'lab'},'מספר קבלה (לא חובה)'), textInput(dr,'receipt','למשל: 1042')]:h('div',{class:'sub',style:'margin-top:6px'},'אזכיר לך בלשונית ההכנסות')],
+      h('button',{class:'fold',onclick:()=>{dr._more=!dr._more;renderSheet();}}, h('span',null,'הערה'), h('span',null,dr._more?'⌃':'⌄')),
+      dr._more?[h('div',{class:'lab'},'הערה'), textInput(dr,'note','')]:null,
       isLicensed()&&dr.amount ? h('div',{class:'note'},'מתוך זה מע״מ: ', money(vatOf(+dr.amount||0))) : null,
       dr._err?h('div',{class:'err'},dr._err):null,
       h('button',{class:'save',onclick:()=>saveInc(s)}, isEdit?'שמירת שינויים':'הוספת הכנסה'),
@@ -927,6 +936,15 @@ const SHEETS = {
           d.remove&&d.remove.expensesFromImport?h('div',{class:'sub',style:'margin-top:8px'},`ימחקו ${Object.values(D.expenses).filter(e=>e.source==='import').length} הוצאות שיובאו קודם`):null),
         h('button',{class:'save',onclick:()=>{ importData(d); closeSheet(); toast('הייבוא הסתיים 🎉'); }},'ייבוא')]:null];
   },
+  receipts(){
+    const list=missingReceipts();
+    return [sheetHead('מחכים לקבלה'),
+      list.length? h('div',{class:'list'}, list.map(x=>{ const k=INCK[x.kind]||INCK.other, pay=INC_PAY.find(p=>p.id===x.pay);
+        return h('div',{class:'li'}, icon(k.e,k.c),
+          h('div',{class:'sp',style:'min-width:0'}, h('div',{class:'tt'},x.name||k.n), h('div',{class:'ss'}, x.date?h('span',{class:'num'},fmtDate(x.date)):h('span',null,mShort(x.month)), money(x.amount), pay?h('span',{class:'tag'},pay.n):null)),
+          h('button',{class:'chip on',onclick:()=>{markReceipt(x.id);toast('סומן ✓');renderSheet();}},'יצאה ✓')); }))
+      : h('div',{class:'empty'},'כל הקבלות יצאו 🎉')];
+  },
   applepay(){
     return [sheetHead('Apple Pay נכנס לבד'),
       h('div',{class:'note'},'כל תשלום בכרטיס העסקי ב-Apple Pay יגיע לכאן לבד, כעסקה שממתינה לאישור שלך. את ההגדרה באייפון נעשה יחד, צעד אחרי צעד, אחרי שהאפליקציה תעלה לאוויר.'),
@@ -972,7 +990,7 @@ function saveInc(s){
   if (kind==='other' && !(dr.name||'').trim()){ dr._err='מה זה היה? כתבי תיאור קצר.'; return renderSheet(); }
   const old = s.id?D.incomes[s.id]:null;
   const month = dr.date ? monthOf(dr.date) : (old&&old.month) || S.incMonth;
-  DB.set('incomes', s.id||uid(), {amount:a, kind, name:(dr.name||'').trim(), date:dr.date||'', month, pay:dr.pay||'transfer', receipt:dr.receipt||'', note:dr.note||'',
+  DB.set('incomes', s.id||uid(), {amount:a, kind, name:(dr.name||'').trim(), date:dr.date||'', month, pay:dr.pay||'transfer', receipt:dr.receiptDone?(dr.receipt||''):'', receiptDone:dr.pay!=='card'&&!!dr.receiptDone, note:dr.note||'',
     vat: isLicensed()? vatOf(a):0, createdAt:(old&&old.createdAt)||Date.now()});
   closeSheet(); toast(old?'נשמר':'ההכנסה נוספה');
 }
@@ -1089,7 +1107,7 @@ function seedDemo(){
   const inc=[['p10','נועה',2100,'transfer',3],['p5','יואב',1100,'bit',8],['sub','מיכל',800,'transfer',1],['one','דנה',250,'paybox',12],['trial','רון',200,'bit',15],['show','חתונה בחיפה',1800,'transfer',20]];
   const m0=curIncMonth();
   for (let k=-10;k<=0;k++){ const mk=addM(m0,k);
-    inc.forEach(([kind,n,a,pay,day],i)=>{ if((i+k)%4===3) return; const dd=`${mk}-${pad(day)}`; if(dd>t) return; D.incomes[`i${k}${i}`]={kind,name:n,amount:a,pay,date:dd,month:mk,receipt:String(1000+(k+10)*6+i),createdAt:Date.now()}; });
+    inc.forEach(([kind,n,a,pay,day],i)=>{ if((i+k)%4===3) return; const dd=`${mk}-${pad(day)}`; if(dd>t) return; D.incomes[`i${k}${i}`]={kind,name:n,amount:a,pay,date:dd,month:mk,receipt:(k===0&&i!==0)?'':String(1000+(k+10)*6+i),createdAt:Date.now()}; });
   }
   D.savings={s1:{name:'קרן כספית',company:'מיטב',group:'liquid',order:0},s2:{name:'תיק השקעות',company:'IBI',group:'liquid',order:1},s3:{name:'קרן השתלמות',company:'אלטשולר שחם',group:'pension',order:2},s4:{name:'פנסיה',company:'הראל',group:'pension',order:3},s5:{name:'ציוד הגברה חדש',company:'',group:'goal',order:4}};
   for (let k=-6;k<=-1;k++){ const d=`${addM(m0,k)}-10`; D.snaps[d]={date:d,values:{s1:21000+k*900*-1+k*k*30,s2:38000+(6+k)*1250,s3:52000+(6+k)*1600,s4:94000+(6+k)*2100,s5:2500+(6+k)*500}}; }
